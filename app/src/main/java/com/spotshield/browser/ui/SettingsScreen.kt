@@ -49,8 +49,7 @@ fun SettingsScreen(
     customRulesText: String,
     onUpdateSettings: ((SpotShieldSettings) -> SpotShieldSettings) -> Unit,
     onUpdateFilterLists: () -> Unit,
-    onSaveCustomRules: (String) -> Unit,
-    onClearLogs: () -> Unit
+    onSaveCustomRules: (String) -> Unit
 ) {
     val context = LocalContext.current
     var customRulesDraft by remember(customRulesText) { mutableStateOf(customRulesText) }
@@ -157,13 +156,6 @@ fun SettingsScreen(
                     Text("Open App Battery Settings")
                 }
             }
-        }
-
-        OutlinedButton(
-            onClick = onClearLogs,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Clear Activity Logs")
         }
     }
 }

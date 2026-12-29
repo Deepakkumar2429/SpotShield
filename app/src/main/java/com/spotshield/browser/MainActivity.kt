@@ -14,7 +14,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -33,7 +32,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.spotshield.browser.media.SpotShieldMediaService
-import com.spotshield.browser.ui.ActivityLogsScreen
 import com.spotshield.browser.ui.HomeScreen
 import com.spotshield.browser.ui.PlayerScreen
 import com.spotshield.browser.ui.SettingsScreen
@@ -89,7 +87,6 @@ class MainActivity : ComponentActivity() {
                 val shieldsStats by app.shieldsManager.stats.collectAsState()
                 val watchdogStats by app.watchdog.stats.collectAsState()
                 val snapshot by app.watchdog.snapshot.collectAsState()
-                val logs by app.logStore.logs.collectAsState()
                 val pageLoading by app.pageLoading.collectAsState()
 
                 Scaffold(
@@ -106,12 +103,6 @@ class MainActivity : ComponentActivity() {
                                 onClick = { navController.navigate("player") { launchSingleTop = true } },
                                 icon = { Icon(Icons.Default.PlayArrow, contentDescription = "Player") },
                                 label = { Text("Player") }
-                            )
-                            NavigationBarItem(
-                                selected = currentRoute == "logs",
-                                onClick = { navController.navigate("logs") { launchSingleTop = true } },
-                                icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Logs") },
-                                label = { Text("Logs") }
                             )
                             NavigationBarItem(
                                 selected = currentRoute == "settings",
@@ -151,9 +142,6 @@ class MainActivity : ComponentActivity() {
                                 onBack = { navController.popBackStack() }
                             )
                         }
-                        composable("logs") {
-                            ActivityLogsScreen(logs = logs)
-                        }
                         composable("settings") {
                             SettingsScreen(
                                 settings = settings,
@@ -169,8 +157,7 @@ class MainActivity : ComponentActivity() {
                                 onSaveCustomRules = { rulesText ->
                                     app.filterListManager.setCustomRules(rulesText)
                                     app.shieldsManager.initialize()
-                                },
-                                onClearLogs = { app.logStore.clear() }
+                                }
                             )
                         }
                     }
