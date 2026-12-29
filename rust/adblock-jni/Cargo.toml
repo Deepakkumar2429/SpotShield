@@ -1,0 +1,14 @@
+[package]
+name = "spotshield_adblock"
+version = "1.0.0"
+edition = "2021"
+license = "MPL-2.0"
+description = "JNI bridge around brave/adblock-rust for SpotShield Android"
+
+[lib]
+name = "spotshield_adblock"
+crate-type = ["cdylib"]
+
+[dependencies]
+adblock = "0.9"
+jni = "0.21"

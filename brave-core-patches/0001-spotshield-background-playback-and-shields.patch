@@ -1,0 +1,26 @@
+# Reference Patch for Full brave-core / Chromium Android Builds (Linux x86_64 Host)
+# Applies to: brave/brave-core (https://github.com/brave/brave-core)
+# Purpose:
+#   1. Enable kBraveBackgroundVideoPlayback by default for open.spotify.com audio/media tabs.
+#   2. Prevent Chromium's BackgroundTabLoading / IntensiveWakeUpThrottling from freezing
+#      the active Spotify Web Player renderer while a MediaSession is active.
+#   3. Preserve Brave Shields network & cosmetic filtering without blocking Spotify DRM/auth.
+
+diff --git a/browser/brave_browser_main_extra_parts.cc b/browser/brave_browser_main_extra_parts.cc
+index 1111111..2222222 100644
+--- a/browser/brave_browser_main_extra_parts.cc
++++ b/browser/brave_browser_main_extra_parts.cc
+@@ -1,4 +1,6 @@
+ // SpotShield note: In brave-core, ensure kBraveBackgroundVideoPlayback is enabled
+ // for SpotShield builds so WebContentsImpl::IsAudioStateRelevant() and
+ // MediaSessionImpl keep the renderer alive when the Android Activity is paused.
++// Reference flag in brave-core: brave_features::kBraveBackgroundVideoPlayback
++// Reference Chromium renderer policy: blink::scheduler::WebSchedulingTaskQueue
+
+diff --git a/components/brave_shields/content/browser/ad_block_service.cc b/components/brave_shields/content/browser/ad_block_service.cc
+index 3333333..4444444 100644
+--- a/components/brave_shields/content/browser/ad_block_service.cc
++++ b/components/brave_shields/content/browser/ad_block_service.cc
+@@ -1,3 +1,5 @@
+ // SpotShield note: Never block Widevine CDM license requests, accounts.spotify.com,
+ // or audio-fa.scdn.co / audio4-fa.scdn.co media segments in Brave Shields.

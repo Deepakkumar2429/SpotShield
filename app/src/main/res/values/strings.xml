@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dmusic\'s</string>
+    <string name="media_channel_name">SpotShield Playback</string>
+    <string name="media_channel_description">Background music playback and watchdog controls</string>
+</resources>
