@@ -2,6 +2,7 @@ package com.spotshield.browser.browser
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -48,9 +49,16 @@ class SpotShieldWebViewController(
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
+            @Suppress("DEPRECATION")
             databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            allowFileAccess = false
+            allowContentAccess = false
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = false
             useWideViewPort = true
             loadWithOverviewMode = true
             // Desktop-compatible Chrome UA helps Spotify Web Player expose full playback controls
@@ -62,7 +70,14 @@ class SpotShieldWebViewController(
         view.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest?) {
                 request ?: return
-                // Grant Widevine EME / Protected Media ID for Spotify Web Player DRM
+                val origin = request.origin
+                val isSpotifyHttps = origin?.scheme == "https" &&
+                    (origin.host == "open.spotify.com" || origin.host?.endsWith(".spotify.com") == true)
+                if (!isSpotifyHttps) {
+                    request.deny()
+                    return
+                }
+                // Grant Widevine EME / Protected Media ID only for HTTPS Spotify origins
                 val allowed = request.resources.filter {
                     it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
                 }.toTypedArray()
@@ -75,18 +90,32 @@ class SpotShieldWebViewController(
         }
 
         view.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val uri = request?.url ?: return true
+                // Block non-HTTPS schemes (http, file, javascript, intent, etc.)
+                if (uri.scheme?.lowercase() != "https") return true
+                return !isAllowedNavigationHost(uri.host)
+            }
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 currentPageUrl = url ?: SPOTIFY_URL
                 onLoadingChanged(true)
-                injectMediaSessionHook(view)
+                if (isSpotifyPlayerUrl(currentPageUrl)) {
+                    injectMediaSessionHook(view)
+                }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 currentPageUrl = url ?: SPOTIFY_URL
                 onLoadingChanged(false)
-                injectMediaSessionHook(view)
-                injectCosmeticCss(view, currentPageUrl)
-                injectPlaybackObserverScript(view)
+                if (isSpotifyPlayerUrl(currentPageUrl)) {
+                    injectMediaSessionHook(view)
+                    injectCosmeticCss(view, currentPageUrl)
+                    injectPlaybackObserverScript(view)
+                }
                 if (NativeBrowserBridge.isCppNativeAvailable) {
                     NativeBrowserBridge.nativeLogLifecycleEvent("PageFinished")
                 }
@@ -304,7 +333,7 @@ class SpotShieldWebViewController(
     private fun injectCosmeticCss(view: WebView?, url: String) {
         val css = shieldsManager.getCosmeticCss(url)
         if (css.isBlank() || view == null) return
-        val escaped = css.replace("\\", "\\\\").replace("'", "\\'")
+        val quotedCss = org.json.JSONObject.quote(css)
         view.evaluateJavascript(
             """
             (function() {
@@ -314,7 +343,7 @@ class SpotShieldWebViewController(
                     s.id = 'spotshield-cosmetic';
                     document.head.appendChild(s);
                 }
-                s.textContent = '$escaped';
+                s.textContent = $quotedCss;
             })();
             """.trimIndent(),
             null
@@ -464,6 +493,19 @@ class SpotShieldWebViewController(
         }
     }
 
+    private fun isSpotifyPlayerUrl(url: String): Boolean {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        return uri.scheme == "https" && uri.host?.lowercase() == "open.spotify.com"
+    }
+
+    private fun isAllowedNavigationHost(host: String?): Boolean {
+        val h = host?.lowercase() ?: return false
+        return h == "spotify.com" || h.endsWith(".spotify.com") ||
+            h == "accounts.google.com" || h == "appleid.apple.com" ||
+            h == "facebook.com" || h.endsWith(".facebook.com") ||
+            h == "scdn.co" || h.endsWith(".scdn.co")
+    }
+
     inner class PlaybackJsBridge {
         @JavascriptInterface
         fun onPlaybackState(
@@ -475,10 +517,12 @@ class SpotShieldWebViewController(
             isPlaying: Boolean,
             isBuffering: Boolean
         ) {
+            if (!isSpotifyPlayerUrl(currentPageUrl)) return
+            val safeArtUrl = if (albumArtUrl.startsWith("https://")) albumArtUrl else ""
             scope.launch {
                 if (title.isNotBlank()) {
                     watchdog.onEvent(
-                        PlaybackEvent.TrackChanged(title, artist, durationMs, albumArtUrl),
+                        PlaybackEvent.TrackChanged(title, artist, durationMs, safeArtUrl),
                         scope
                     )
                 }

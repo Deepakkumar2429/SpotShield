@@ -103,21 +103,26 @@ class FilterListManager(private val context: Context?) {
         var updatedCount = 0
 
         for (spec in lists) {
-            if (!spec.enabled || spec.url.isBlank()) continue
+            if (!spec.enabled || !spec.url.startsWith("https://")) continue
             runCatching {
                 val conn = (URL(spec.url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 10_000
                     readTimeout = 15_000
                     requestMethod = "GET"
                 }
-                if (conn.responseCode == HttpURLConnection.HTTP_OK) {
-                    val content = conn.inputStream.bufferedReader().readText()
-                    File(cacheDir, "${spec.id}.txt").writeText(content)
-                    spec.lastUpdatedEpochMs = System.currentTimeMillis()
-                    spec.ruleCount = content.lineSequence().count()
-                    updatedCount++
+                try {
+                    if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                        val maxBytes = 10 * 1024 * 1024 // 10 MB cap
+                        val bytes = conn.inputStream.readNBytes(maxBytes)
+                        val content = bytes.toString(Charsets.UTF_8)
+                        File(cacheDir, "${spec.id}.txt").writeText(content)
+                        spec.lastUpdatedEpochMs = System.currentTimeMillis()
+                        spec.ruleCount = content.lineSequence().count()
+                        updatedCount++
+                    }
+                } finally {
+                    conn.disconnect()
                 }
-                conn.disconnect()
             }
         }
         Result.success(updatedCount)

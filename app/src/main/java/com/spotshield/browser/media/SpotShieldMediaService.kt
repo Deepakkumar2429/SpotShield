@@ -250,16 +250,33 @@ class SpotShieldMediaService : Service() {
 
         if (snapshot.albumArtUrl.isNotBlank() && snapshot.albumArtUrl != cachedArtUrl) {
             val targetUrl = snapshot.albumArtUrl
-            cachedArtUrl = targetUrl
-            serviceScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                val bmp = runCatching {
-                    java.net.URL(targetUrl).openStream().use { BitmapFactory.decodeStream(it) }
-                }.getOrNull()
-                if (bmp != null && cachedArtUrl == targetUrl) {
-                    cachedArtBitmap = bmp
-                    launch(kotlinx.coroutines.Dispatchers.Main) {
-                        val app = application as SpotShieldApplication
-                        updateMediaSessionAndNotification(app.watchdog.snapshot.value, app.watchdog.stats.value.state)
+            val uri = android.net.Uri.parse(targetUrl)
+            val host = uri.host?.lowercase().orEmpty()
+            val allowedArtHost = uri.scheme == "https" &&
+                (host.endsWith("scdn.co") || host.endsWith("spotifycdn.com") || host.endsWith("spotify.com"))
+            if (allowedArtHost) {
+                cachedArtUrl = targetUrl
+                serviceScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    val bmp = runCatching {
+                        val conn = (java.net.URL(targetUrl).openConnection() as java.net.HttpURLConnection).apply {
+                            connectTimeout = 5_000
+                            readTimeout = 5_000
+                            instanceFollowRedirects = false
+                        }
+                        try {
+                            if (conn.responseCode == java.net.HttpURLConnection.HTTP_OK) {
+                                conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                            } else null
+                        } finally {
+                            conn.disconnect()
+                        }
+                    }.getOrNull()
+                    if (bmp != null && cachedArtUrl == targetUrl) {
+                        cachedArtBitmap = bmp
+                        launch(kotlinx.coroutines.Dispatchers.Main) {
+                            val app = application as SpotShieldApplication
+                            updateMediaSessionAndNotification(app.watchdog.snapshot.value, app.watchdog.stats.value.state)
+                        }
                     }
                 }
             }
